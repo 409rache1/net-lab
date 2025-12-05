@@ -13,7 +13,7 @@
 #else
 #define NET_IF_IP        \
     {                    \
-        XX, XX, XX, XX \
+        10,250,220,89 \
     }  // 自定义网卡ip地址
 #define NET_IF_MAC                         \
     {                                      \

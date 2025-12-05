@@ -70,7 +70,26 @@ uint8_t ip_prefix_match(uint8_t *ipa, uint8_t *ipb) {
  * @return uint16_t 校验和
  */
 uint16_t checksum16(uint16_t *data, size_t len) {
-    // TO-DO
+    uint32_t sum = 0;
+    
+    // 按 16 位分组相加
+    while(len > 1) {
+        sum += *data++;
+        len -= 2;
+    }
+
+    // 处理剩余 8 位
+    if (len > 0) {
+        sum += *(uint8_t *)data;
+    }
+
+    // 循环处理高 16 位
+    while (sum >> 16) {
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    }
+
+    // 取反得到校验和
+    return ~(uint16_t)sum;
 }
 
 #pragma pack(1)
@@ -93,5 +112,33 @@ typedef struct peso_hdr {
  * @return uint16_t 计算得到的16位校验和
  */
 uint16_t transport_checksum(uint8_t protocol, buf_t *buf, uint8_t *src_ip, uint8_t *dst_ip) {
-    // TO-DO
+    // 增加 UDP 伪头部
+    buf_add_header(buf, sizeof(peso_hdr_t));
+
+    // 暂存 IP 头部（被伪头部覆盖的部分）
+    peso_hdr_t ip_hdr_part;
+    memcpy(&ip_hdr_part, buf->data, sizeof(peso_hdr_t));
+    
+    // 填写 UDP 伪头部字段
+    peso_hdr_t *peso_hdr = (peso_hdr_t *)buf->data;
+    memcpy(peso_hdr->src_ip, src_ip, NET_IP_LEN);
+    memcpy(peso_hdr->dst_ip, dst_ip, NET_IP_LEN);
+    peso_hdr->placeholder = 0;
+    peso_hdr->protocol = protocol;
+    
+    // 注意：这里应该是传输层长度，不包括伪头部
+    // 原始长度是 buf->len - sizeof(peso_hdr_t)
+    peso_hdr->total_len16 = swap16(buf->len - sizeof(peso_hdr_t));
+
+    // 计算 UDP 校验和
+    uint16_t checksum = checksum16((uint16_t *)buf->data, buf->len);
+
+    // 恢复 IP 头部
+    memcpy(buf->data, &ip_hdr_part, sizeof(peso_hdr_t));
+
+    // 去掉 UDP 伪头部
+    buf_remove_header(buf, sizeof(peso_hdr_t));
+
+    // 返回校验和值
+    return checksum;
 }
